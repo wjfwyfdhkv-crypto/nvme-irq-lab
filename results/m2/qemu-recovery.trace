@@ -1,0 +1,2 @@
+pci_nvme_lab_cqe_posted sqid=1 cqid=1 cid=451 status=0x0
+pci_nvme_irq_msix raising MSI-X IRQ vector 1

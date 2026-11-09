@@ -1,0 +1,102 @@
+diff --git a/hw/nvme/ctrl.c b/hw/nvme/ctrl.c
+index cc4593c..ddce647 100644
+--- a/hw/nvme/ctrl.c
++++ b/hw/nvme/ctrl.c
+@@ -1499,8 +1499,10 @@ static void nvme_post_cqes(void *opaque)
+ {
+     NvmeCQueue *cq = opaque;
+     NvmeCtrl *n = cq->ctrl;
++    PCIDevice *pci = PCI_DEVICE(n);
+     NvmeRequest *req, *next;
+     bool pending = cq->head != cq->tail;
++    bool posted = false;
+     int ret;
+ 
+     QTAILQ_FOREACH_SAFE(req, &cq->req_list, entry, next) {
+@@ -1530,6 +1532,9 @@ static void nvme_post_cqes(void *opaque)
+             break;
+         }
+ 
++        posted = true;
++        trace_pci_nvme_lab_cqe_posted(sq->sqid, cq->cqid, nvme_cid(req),
++                                      req->status);
+         QTAILQ_REMOVE(&cq->req_list, req, entry);
+ 
+         nvme_inc_cq_tail(cq);
+@@ -1546,7 +1551,15 @@ static void nvme_post_cqes(void *opaque)
+             n->cq_pending++;
+         }
+ 
+-        nvme_irq_assert(n, cq);
++        /* Consume the arm only when a fresh I/O completion can signal MSI-X. */
++        if (n->lab_drop_msix_once && posted && cq->cqid == 1 &&
++            cq->irq_enabled && msix_enabled(pci) &&
++            !msix_is_masked(pci, cq->vector)) {
++            n->lab_drop_msix_once = false;
++            trace_pci_nvme_lab_drop_msix(cq->cqid, cq->vector);
++        } else {
++            nvme_irq_assert(n, cq);
++        }
+     }
+ }
+ 
+@@ -7892,6 +7905,8 @@ static void nvme_ctrl_reset(NvmeCtrl *n, NvmeResetType rst)
+     NvmeNamespace *ns;
+     int i;
+ 
++    n->lab_drop_msix_once = false;
++
+     for (i = 1; i <= NVME_MAX_NAMESPACES; i++) {
+         ns = nvme_ns(n, i);
+         if (!ns) {
+@@ -9526,6 +9541,16 @@ static void nvme_class_init(ObjectClass *oc, const void *data)
+     device_class_set_legacy_reset(dc, nvme_pci_reset);
+ }
+ 
++static bool nvme_get_lab_drop_msix_once(Object *obj, Error **errp)
++{
++    return NVME(obj)->lab_drop_msix_once;
++}
++
++static void nvme_set_lab_drop_msix_once(Object *obj, bool value, Error **errp)
++{
++    NVME(obj)->lab_drop_msix_once = value;
++}
++
+ static void nvme_instance_init(Object *obj)
+ {
+     NvmeCtrl *n = NVME(obj);
+@@ -9534,6 +9559,9 @@ static void nvme_instance_init(Object *obj)
+                                   "bootindex", "/namespace@1,0",
+                                   DEVICE(obj));
+ 
++    object_property_add_bool(obj, "lab-drop-msix-once",
++                             nvme_get_lab_drop_msix_once,
++                             nvme_set_lab_drop_msix_once);
+     object_property_add(obj, "smart_critical_warning", "uint8",
+                         nvme_get_smart_warning,
+                         nvme_set_smart_warning, NULL, NULL);
+diff --git a/hw/nvme/nvme.h b/hw/nvme/nvme.h
+index d66f7dc..6220f07 100644
+--- a/hw/nvme/nvme.h
++++ b/hw/nvme/nvme.h
+@@ -591,6 +591,7 @@ typedef struct NvmeCtrl {
+     uint8_t     outstanding_aers;
+     uint32_t    irq_status;
+     int         cq_pending;
++    bool        lab_drop_msix_once;
+     uint64_t    host_timestamp;                 /* Timestamp sent by the host */
+     uint64_t    timestamp_set_qemu_clock_ms;    /* QEMU clock time */
+     uint64_t    starttime_ms;
+diff --git a/hw/nvme/trace-events b/hw/nvme/trace-events
+index 6be0bfa..866a679 100644
+--- a/hw/nvme/trace-events
++++ b/hw/nvme/trace-events
+@@ -217,3 +217,7 @@ pci_nvme_ub_db_wr_invalid_sq(uint32_t qid) "submission queue doorbell write for
+ pci_nvme_ub_db_wr_invalid_sqtail(uint32_t qid, uint16_t new_tail) "submission queue doorbell write value beyond queue size, sqid=%"PRIu32", new_head=%"PRIu16", ignoring"
+ pci_nvme_ub_unknown_css_value(void) "unknown value in cc.css field"
+ pci_nvme_ub_too_many_mappings(void) "too many prp/sgl mappings"
++
++# One-shot MSI-X fault injection for the NVMe lab
++pci_nvme_lab_cqe_posted(uint16_t sqid, uint16_t cqid, uint16_t cid, uint16_t status) "sqid=%"PRIu16" cqid=%"PRIu16" cid=%"PRIu16" status=0x%"PRIx16""
++pci_nvme_lab_drop_msix(uint16_t cqid, uint32_t vector) "cqid=%"PRIu16" vector=%"PRIu32""
