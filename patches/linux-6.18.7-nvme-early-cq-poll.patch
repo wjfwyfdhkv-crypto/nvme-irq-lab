@@ -1,0 +1,197 @@
+Subject: [PATCH] nvme-pci: add opt-in CQ polling for stalled IRQ I/O
+
+Start delayed work when a submission makes an IRQ I/O queue nonempty.
+Poll through the driver's existing IRQ-synchronized CQ path when a
+command is outstanding and CQ progress has stalled. Drain the delayed
+work before releasing the queue's IRQ.
+
+Set nvme.lab_early_poll_ms=100 on the lab guest kernel command line
+to enable the experiment with a 100 ms stall threshold.
+
+diff --git a/drivers/nvme/host/pci.c b/drivers/nvme/host/pci.c
+diff --git a/drivers/nvme/host/pci.c b/drivers/nvme/host/pci.c
+index 28f6384..4197295 100644
+--- a/drivers/nvme/host/pci.c
++++ b/drivers/nvme/host/pci.c
+@@ -13,6 +13,7 @@
+ #include <linux/init.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
++#include <linux/jiffies.h>
+ #include <linux/kstrtox.h>
+ #include <linux/memremap.h>
+ #include <linux/mm.h>
+@@ -27,6 +28,7 @@
+ #include <linux/io-64-nonatomic-lo-hi.h>
+ #include <linux/io-64-nonatomic-hi-lo.h>
+ #include <linux/sed-opal.h>
++#include <linux/workqueue.h>
+ 
+ #include "trace.h"
+ #include "nvme.h"
+@@ -75,6 +77,11 @@ static_assert(MAX_PRP_RANGE / NVME_CTRL_PAGE_SIZE <=
+ static int use_threaded_interrupts;
+ module_param(use_threaded_interrupts, int, 0444);
+ 
++static unsigned int lab_early_poll_ms;
++module_param(lab_early_poll_ms, uint, 0444);
++MODULE_PARM_DESC(lab_early_poll_ms,
++		 "Lab CQ stall threshold in ms for IRQ I/O queues (0 disables)");
++
+ static bool use_cmb_sqes = true;
+ module_param(use_cmb_sqes, bool, 0444);
+ MODULE_PARM_DESC(use_cmb_sqes, "use controller's memory buffer for I/O SQes");
+@@ -247,6 +254,9 @@ struct nvme_queue {
+ 	__le32 *dbbuf_sq_ei;
+ 	__le32 *dbbuf_cq_ei;
+ 	struct completion delete_done;
++	struct delayed_work lab_poll_work;
++	atomic_t lab_inflight;
++	unsigned long lab_last_progress;
+ };
+ 
+ /* bits for iod->flags */
+@@ -571,6 +581,13 @@ static inline void nvme_write_sq_db(struct nvme_queue *nvmeq, bool write_sq)
+ 	nvmeq->last_sq_tail = nvmeq->sq_tail;
+ }
+ 
++static inline bool nvme_lab_poll_enabled(struct nvme_queue *nvmeq)
++{
++	return lab_early_poll_ms && nvmeq->qid &&
++		test_bit(NVMEQ_ENABLED, &nvmeq->flags) &&
++		!test_bit(NVMEQ_POLLED, &nvmeq->flags);
++}
++
+ static inline void nvme_sq_copy_cmd(struct nvme_queue *nvmeq,
+ 				    struct nvme_command *cmd)
+ {
+@@ -578,6 +595,14 @@ static inline void nvme_sq_copy_cmd(struct nvme_queue *nvmeq,
+ 		absolute_pointer(cmd), sizeof(*cmd));
+ 	if (++nvmeq->sq_tail == nvmeq->q_depth)
+ 		nvmeq->sq_tail = 0;
++
++	/* Account for the command before the SQ doorbell can expose it. */
++	if (unlikely(nvme_lab_poll_enabled(nvmeq)) &&
++	    atomic_inc_return(&nvmeq->lab_inflight) == 1) {
++		WRITE_ONCE(nvmeq->lab_last_progress, jiffies);
++		schedule_delayed_work(&nvmeq->lab_poll_work,
++				      msecs_to_jiffies(lab_early_poll_ms));
++	}
+ }
+ 
+ static void nvme_commit_rqs(struct blk_mq_hw_ctx *hctx)
+@@ -1328,6 +1353,13 @@ static inline void nvme_handle_cqe(struct nvme_queue *nvmeq,
+ 		return;
+ 	}
+ 
++	if (unlikely(nvme_lab_poll_enabled(nvmeq))) {
++		WRITE_ONCE(nvmeq->lab_last_progress, jiffies);
++		/* Publish progress before a submitter can observe an empty queue. */
++		smp_mb__before_atomic();
++		atomic_dec(&nvmeq->lab_inflight);
++	}
++
+ 	trace_nvme_sq(req, cqe->sq_head, nvmeq->sq_tail);
+ 	if (!nvme_try_complete_req(req, cqe->status, cqe->result) &&
+ 	    !blk_mq_add_to_batch(req, iob,
+@@ -1395,17 +1427,57 @@ static irqreturn_t nvme_irq_check(int irq, void *data)
+  * Poll for completions for any interrupt driven queue
+  * Can be called from any context.
+  */
+-static void nvme_poll_irqdisable(struct nvme_queue *nvmeq)
++static bool nvme_poll_irqdisable(struct nvme_queue *nvmeq)
+ {
+ 	struct pci_dev *pdev = to_pci_dev(nvmeq->dev->dev);
++	bool found;
+ 
+ 	WARN_ON_ONCE(test_bit(NVMEQ_POLLED, &nvmeq->flags));
+ 
+ 	disable_irq(pci_irq_vector(pdev, nvmeq->cq_vector));
+ 	spin_lock(&nvmeq->cq_poll_lock);
+-	nvme_poll_cq(nvmeq, NULL);
++	found = nvme_poll_cq(nvmeq, NULL);
+ 	spin_unlock(&nvmeq->cq_poll_lock);
+ 	enable_irq(pci_irq_vector(pdev, nvmeq->cq_vector));
++	return found;
++}
++
++static void nvme_lab_poll_work(struct work_struct *work)
++{
++	struct nvme_queue *nvmeq = container_of(to_delayed_work(work),
++			struct nvme_queue, lab_poll_work);
++	struct nvme_dev *dev = nvmeq->dev;
++	unsigned long delay = msecs_to_jiffies(lab_early_poll_ms);
++	unsigned long last_progress;
++	bool has_inflight;
++
++	if (atomic_read(&nvmeq->lab_inflight) <= 0)
++		return;
++
++	/* Queue shutdown drains this work while holding shutdown_lock. */
++	if (!mutex_trylock(&dev->shutdown_lock))
++		goto rearm;
++
++	if (nvme_lab_poll_enabled(nvmeq) &&
++	    nvme_ctrl_state(&dev->ctrl) == NVME_CTRL_LIVE) {
++		/* Serialize with the timestamp set by the first submission. */
++		spin_lock(&nvmeq->sq_lock);
++		has_inflight = atomic_read_acquire(&nvmeq->lab_inflight) > 0;
++		last_progress = READ_ONCE(nvmeq->lab_last_progress);
++		spin_unlock(&nvmeq->sq_lock);
++
++		if (has_inflight && time_after_eq(jiffies, last_progress + delay) &&
++		    nvme_poll_irqdisable(nvmeq))
++			dev_info_ratelimited(dev->ctrl.device,
++					     "lab early CQ poll drained QID %u\n",
++					     nvmeq->qid);
++	}
++	mutex_unlock(&dev->shutdown_lock);
++
++rearm:
++	if (nvme_lab_poll_enabled(nvmeq) &&
++	    atomic_read(&nvmeq->lab_inflight) > 0)
++		schedule_delayed_work(&nvmeq->lab_poll_work, delay);
+ }
+ 
+ static int nvme_poll(struct blk_mq_hw_ctx *hctx, struct io_comp_batch *iob)
+@@ -1786,6 +1858,9 @@ static void nvme_suspend_queue(struct nvme_dev *dev, unsigned int qid)
+ 	/* ensure that nvme_queue_rq() sees NVMEQ_ENABLED cleared */
+ 	mb();
+ 
++	if (lab_early_poll_ms && qid)
++		disable_delayed_work_sync(&nvmeq->lab_poll_work);
++
+ 	nvmeq->dev->online_queues--;
+ 	if (!nvmeq->qid && nvmeq->dev->ctrl.admin_q)
+ 		nvme_quiesce_admin_queue(&nvmeq->dev->ctrl);
+@@ -1889,6 +1964,10 @@ static int nvme_alloc_queue(struct nvme_dev *dev, int qid, int depth)
+ 	nvmeq->dev = dev;
+ 	spin_lock_init(&nvmeq->sq_lock);
+ 	spin_lock_init(&nvmeq->cq_poll_lock);
++	if (lab_early_poll_ms && qid) {
++		INIT_DELAYED_WORK(&nvmeq->lab_poll_work, nvme_lab_poll_work);
++		disable_delayed_work(&nvmeq->lab_poll_work);
++	}
+ 	nvmeq->cq_head = 0;
+ 	nvmeq->cq_phase = 1;
+ 	nvmeq->q_db = &dev->dbs[qid * 2 * dev->db_stride];
+@@ -1926,6 +2005,10 @@ static void nvme_init_queue(struct nvme_queue *nvmeq, u16 qid)
+ 	nvmeq->last_sq_tail = 0;
+ 	nvmeq->cq_head = 0;
+ 	nvmeq->cq_phase = 1;
++	if (lab_early_poll_ms && qid) {
++		atomic_set(&nvmeq->lab_inflight, 0);
++		WRITE_ONCE(nvmeq->lab_last_progress, jiffies);
++	}
+ 	nvmeq->q_db = &dev->dbs[qid * 2 * dev->db_stride];
+ 	memset((void *)nvmeq->cqes, 0, CQ_SIZE(nvmeq));
+ 	nvme_dbbuf_init(dev, nvmeq, qid);
+@@ -1994,6 +2077,8 @@ static int nvme_create_queue(struct nvme_queue *nvmeq, int qid, bool polled)
+ 			goto release_sq;
+ 	}
+ 
++	if (lab_early_poll_ms && qid)
++		enable_delayed_work(&nvmeq->lab_poll_work);
+ 	set_bit(NVMEQ_ENABLED, &nvmeq->flags);
+ 	mutex_unlock(&dev->shutdown_lock);
+ 	return result;
