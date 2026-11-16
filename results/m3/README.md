@@ -139,7 +139,35 @@ fio --readonly --name=m3-read4k --filename=/dev/nvme0n1 \
 | 项目 | 当前结论 |
 |---|---|
 | 第三关单笔恢复 | 已验证。CID 768 在一次丢中断后由提前补扫完成，三轮各有一条对应的成功完成记录。 |
-| 第三关 IRQ 与补扫并发 | 暂缓。已有两笔读的试验覆盖了补扫先完成的顺序，实际竞争窗口仍待验证。 |
+| 第三关 IRQ 与补扫并发 | IRQ 先到的双读样本已验收，实际竞争窗口待验证。 |
 | 第四关正常 I/O 开销 | 正式对照待做，已有一次 fio 试跑。 |
 
 复习时可以从第 1 步开始，每步讲出它回答的问题，并用第 14 步的 trace 找到与之对应的现象。重点复盘两个顺序。一个是块层开始跟踪、写 SQ、通知设备的先后。另一个是观察 CQE phase、读取字段、完成请求、推进 CQ 队头的先后。
+
+## 双读验证 · IRQ 先于补扫
+
+2026-11-16，补扫阈值 100 ms。同一 QID 1 上发起两笔 4 KiB 直读。A 的 CID 为 193，B 的 CID 为 0。两笔命令准备事件相隔 90.086 ms。
+
+### QEMU trace
+
+```text
+pci_nvme_lab_cqe_posted sqid=1 cqid=1 cid=193 status=0x0
+pci_nvme_lab_drop_msix cqid=1 vector=1
+pci_nvme_lab_cqe_posted sqid=1 cqid=1 cid=0 status=0x0
+pci_nvme_irq_msix raising MSI-X IRQ vector 1
+```
+
+### 客体 trace
+
+```text
+B_dd_rc=0
+A_dd_rc=0
+dd-129 [001] ..... 910.329720: nvme_setup_cmd: nvme0: disk=nvme0n1, qid=1, cmdid=193, nsid=1, flags=0x0, meta=0x0, cmd=(nvme_cmd_read slba=0, len=7, ctrl=0x0, dsmgmt=0, reftag=0)
+dd-130 [000] ..... 910.419806: nvme_setup_cmd: nvme0: disk=nvme0n1, qid=1, cmdid=0, nsid=1, flags=0x0, meta=0x0, cmd=(nvme_cmd_read slba=8, len=7, ctrl=0x0, dsmgmt=0, reftag=0)
+<idle>-0 [001] d.h1. 910.420486: irq_handler_entry: irq=28 name=nvme0q1
+<idle>-0 [001] ..s1. 910.420822: nvme_complete_rq: nvme0: disk=nvme0n1, qid=1, cmdid=193, res=0x0, retries=0, flags=0x0, status=0x0
+<idle>-0 [001] .Ns1. 910.421057: nvme_complete_rq: nvme0: disk=nvme0n1, qid=1, cmdid=0, res=0x0, retries=0, flags=0x0, status=0x0
+kworker/1:1-35 [001] ..... 910.438166: workqueue_execute_start: work struct 000000001a0973fc: function nvme_lab_poll_work
+```
+
+本轮通过。QEMU 写入 A 的完成项后跳过通知，随后 B 的 MSI-X 触发驱动处理同一完成队列里的两条完成项。客体在 IRQ 入口后 0.336 ms 和 0.571 ms 分别记录 A、B 各一次成功完成。补扫工作在 B 完成后 17.109 ms 启动。
