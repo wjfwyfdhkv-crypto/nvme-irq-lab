@@ -1,0 +1,185 @@
+diff --git a/kernel/defs.h b/kernel/defs.h
+index 0ae6896..8d5121d 100644
+--- a/kernel/defs.h
++++ b/kernel/defs.h
+@@ -181,6 +181,7 @@ void            plic_complete(int);
+ void            virtio_disk_init(void);
+ void            virtio_disk_rw(struct buf *, int);
+ void            virtio_disk_intr(void);
++void            virtio_disk_poll(void);
+ 
+ // number of elements in fixed-size array
+ #define NELEM(x) (sizeof(x) / sizeof((x)[0]))
+diff --git a/kernel/lab_disk.h b/kernel/lab_disk.h
+new file mode 100644
+index 0000000..e22c66d
+--- /dev/null
++++ b/kernel/lab_disk.h
+@@ -0,0 +1,12 @@
++#ifndef XV6_LAB_DISK_H
++#define XV6_LAB_DISK_H
++
++// M5 experiment. Rebuild after changing either switch.
++// skip=0 poll=0: normal completion via interrupts.
++// skip=1 poll=0: skip once; another interrupt may rescue the request.
++// skip=1 poll=1: also let CPU 0's timer drain the used ring.
++// This skips DRIVER handling after ACK; QEMU still sends the interrupt.
++#define LAB_DISK_SKIP_ONCE 1
++#define LAB_DISK_POLL      1
++
++#endif
+diff --git a/kernel/trap.c b/kernel/trap.c
+index 00e99bc..e302f2d 100644
+--- a/kernel/trap.c
++++ b/kernel/trap.c
+@@ -171,6 +171,9 @@ clockintr()
+     ticks++;
+     wakeup(&ticks);
+     release(&tickslock);
++
++    // Avoid nesting tickslock with the disk lock and wakeup's proc locks.
++    virtio_disk_poll();
+   }
+ 
+   // ask for the next timer interrupt. this also clears
+diff --git a/kernel/virtio_disk.c b/kernel/virtio_disk.c
+index 2a00dde..f5d4814 100644
+--- a/kernel/virtio_disk.c
++++ b/kernel/virtio_disk.c
+@@ -15,6 +15,7 @@
+ #include "fs.h"
+ #include "buf.h"
+ #include "virtio.h"
++#include "lab_disk.h"
+ 
+ // the address of virtio mmio register r.
+ #define R(r) ((volatile uint32 *)(VIRTIO0 + (r)))
+@@ -48,6 +49,7 @@ static struct disk {
+   struct {
+     struct buf *b;
+     char status;
++    char lab_skipped; // tag only the request whose IRQ handling was skipped.
+   } info[NUM];
+ 
+   // disk command headers.
+@@ -56,6 +58,8 @@ static struct disk {
+ 
+   struct spinlock vdisk_lock;
+ 
++  int lab_skip_left; // protected by vdisk_lock; consumed at most once per boot.
++
+ } disk;
+ 
+ void
+@@ -64,6 +68,8 @@ virtio_disk_init(void)
+   uint32 status = 0;
+ 
+   initlock(&disk.vdisk_lock, "virtio_disk");
++  disk.lab_skip_left = LAB_DISK_SKIP_ONCE;
++  printk("m5: skip_once=%d poll=%d\n", LAB_DISK_SKIP_ONCE, LAB_DISK_POLL);
+ 
+   if (*R(VIRTIO_MMIO_MAGIC_VALUE) != 0x74726976 ||
+       *R(VIRTIO_MMIO_VERSION) != 2 || *R(VIRTIO_MMIO_DEVICE_ID) != 2 ||
+@@ -283,7 +289,7 @@ virtio_disk_rw(struct buf *b, int write)
+ 
+   *R(VIRTIO_MMIO_QUEUE_NOTIFY) = 0; // value is queue number
+ 
+-  // Wait for virtio_disk_intr() to say request has finished.
++  // Wait for the IRQ handler or timer poll to mark the request complete.
+   while (b->disk == 1) {
+     sleep_prepare(b);
+     release(&disk.vdisk_lock);
+@@ -293,23 +299,19 @@ virtio_disk_rw(struct buf *b, int write)
+ 
+   disk.info[idx[0]].b = 0;
+   free_chain(idx[0]);
++  if (disk.info[idx[0]].lab_skipped) {
++    printk("m5: submitter reclaimed id=%d\n", idx[0]);
++    disk.info[idx[0]].lab_skipped = 0;
++  }
+ 
+   release(&disk.vdisk_lock);
+ }
+ 
+-void
+-virtio_disk_intr()
++// Both callers must hold vdisk_lock. Neither caller frees descriptors:
++// the submitting process does that after observing b->disk == 0.
++static void
++virtio_disk_drain(char *source)
+ {
+-  acquire(&disk.vdisk_lock);
+-
+-  // the device won't raise another interrupt until we tell it
+-  // we've seen this interrupt, which the following line does.
+-  // this may race with the device writing new entries to
+-  // the "used" ring, in which case we may process the new
+-  // completion entries in this interrupt, and have nothing to do
+-  // in the next interrupt, which is harmless.
+-  *R(VIRTIO_MMIO_INTERRUPT_ACK) = *R(VIRTIO_MMIO_INTERRUPT_STATUS) & 0x3;
+-
+   io_fence();
+ 
+   // the device increments disk.used->idx when it
+@@ -319,15 +321,60 @@ virtio_disk_intr()
+     io_fence();
+     int id = disk.used->ring[disk.used_idx % NUM].id;
+ 
++    if (id < 0 || id >= NUM)
++      panic("virtio_disk_drain id");
+     if (disk.info[id].status != 0)
+-      panic("virtio_disk_intr status");
++      panic("virtio_disk_drain status");
+ 
+     struct buf *b = disk.info[id].b;
++    if (b == 0 || b->disk != 1)
++      panic("virtio_disk_drain duplicate");
++
++    if (disk.info[id].lab_skipped)
++      printk("m5: %s complete id=%d used_idx=%d -> %d\n", source, id,
++             disk.used_idx, (uint16)(disk.used_idx + 1));
+     b->disk = 0; // disk is done with buf
+     wakeup(b);
+ 
+     disk.used_idx += 1;
+   }
++}
++
++void
++virtio_disk_intr()
++{
++  acquire(&disk.vdisk_lock);
+ 
++  // Acknowledge the notification even when injecting the one-shot skip.
++  *R(VIRTIO_MMIO_INTERRUPT_ACK) = *R(VIRTIO_MMIO_INTERRUPT_STATUS) & 0x3;
++  io_fence();
++
++  if (disk.lab_skip_left && disk.used_idx != disk.used->idx) {
++    io_fence();
++    int id = disk.used->ring[disk.used_idx % NUM].id;
++    if (id < 0 || id >= NUM)
++      panic("virtio_disk_intr id");
++    disk.lab_skip_left = 0;
++    disk.info[id].lab_skipped = 1;
++    printk("m5: IRQ acked, skip id=%d used_idx=%d device_idx=%d\n", id,
++           disk.used_idx, disk.used->idx);
++    release(&disk.vdisk_lock);
++    return;
++  }
++
++  virtio_disk_drain("irq");
++  release(&disk.vdisk_lock);
++}
++
++void
++virtio_disk_poll(void)
++{
++  if (!LAB_DISK_POLL)
++    return;
++
++  // CPU 0 calls this after initialization, with interrupts disabled.
++  // The shared lock also excludes IRQ handling on the other CPUs.
++  acquire(&disk.vdisk_lock);
++  virtio_disk_drain("poll");
+   release(&disk.vdisk_lock);
+ }

@@ -1,0 +1,43 @@
+Script started on 2026-11-27 12:05:00+08:00 [COMMAND="make TOOLPREFIX=riscv64-linux-gnu- qemu" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="120" LINES="30"]
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+m5: skip_once=1 poll=1
+hart 1 starting
+hart 2 starting
+m5: IRQ acked, skip id=0 used_idx=0 device_idx=1
+m5: poll complete id=0 used_idx=0 -> 1
+m5: submitter reclaimed id=0
+init: starting sh
+$ ls
+.              1 1 8464
+..             1 1 8464
+README         2 2 2441
+cat            2 3 36760
+echo           2 4 35624
+forktest       2 5 18168
+grep           2 6 44216
+init           2 7 36008
+kill           2 8 35544
+ln             2 9 35336
+ls             2 10 42912
+mkdir          2 11 35600
+rm             2 12 35584
+sh             2 13 58312
+stressfs       2 14 36448
+usertests      2 15 213544
+grind          2 16 51856
+wc             2 17 37760
+zombie         2 18 34880
+logstress      2 19 37592
+forphan        2 20 36384
+dorphan        2 21 35832
+sync           2 22 34976
+console        3 23 0
+stopforking    2 24 0
+x              2 25 1
+bigarg-ok      2 26 0
+$ QEMU: Terminated
+
+Script done on 2026-11-27 12:07:54+08:00 [COMMAND_EXIT_CODE="0"]
