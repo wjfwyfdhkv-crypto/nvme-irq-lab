@@ -1,0 +1,132 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.11.28 22:24:29 =~=~=~=~=~=~=~=~=~=~=~=
+
+rock-5b-plus login: root
+Password: 
+
+[38;2;247;16;0m    _             _    _           
+   /_\  _ _ _ __ | |__(_)__ _ _ _  
+  / _ \| '_| '  \| '_ \ / _` | ' \ 
+ /_/ \_\_| |_|_|_|_.__/_\__,_|_||_|
+                                   [0m
+ [0;92mv26.8.3[0m for Rock 5B Plus running Armbian Linux [0;92m6.1.115-vendor-rk35xx[0m
+
+ Packages:     Ubuntu [0;92mstable[0m (resolute)
+ Updates:      Kernel upgrade [0;92menabled[0m and [1;92m20[0m packages available for upgrade[0m 
+
+[0;90m Performance:  [0m
+
+ Load:        [0;92m 1%[0m           	 Uptime:         [92m7m[0m	
+ Memory usage:[0;92m 3%[0m of 7.74G  	
+ CPU temp:    [0;92m 42°C[0m           	 Usage of /:  [0;92m 35%[0m of 15G    	
+
+[0;90m Commands: [0m
+
+ [1;33mConfiguration[0m: [0;92marmbian-config[0m
+ [1;33mUpgrade      [0m: [0;92marmbian-upgrade[0m
+ [1;33mMonitoring   [0m: [0;92mhtop[0m
+[0m
+]3008;start=9c2ba96edfc345b4bd93e1a7d68c44be;user=root;hostname=rock-5b-plus;machineid=98fc9a8144a7487aa8b7ab1cc8549757;bootid=55fb6d0420cf47d4a12442a3dfb6103f;pid=1431;comm=login;targetuser=root;sessionid=3;type=session\]3008;start=ae06dcd7-5ae1-4488-b2eb-a1218fee9d3c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=shell;cwd=/root\[?2004hroot@rock-5b-plus:~# findmnt /
+[?2004l]3008;start=d3c074ef-a6c6-43c4-aa6b-645aa106b08c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=command;cwd=/root\TARGET SOURCE         FSTYPE OPTIONS
+/      /dev/mmcblk1p1 ext4   rw,relatime,errors=remount-ro,commit=120
+]3008;end=d3c074ef-a6c6-43c4-aa6b-645aa106b08c;exit=success\]3008;start=ae06dcd7-5ae1-4488-b2eb-a1218fee9d3c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=shell;cwd=/root\[?2004hroot@rock-5b-plus:~# lsblk -b -d -o M[KNAME,SIZE,LOG-SEC,R[KPHY-SEC,MODEL,SERIAL,TRAN, [A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[K
+[K[A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C
+[?2004l]3008;start=95c7deaf-3244-4518-9e8a-8bdf7b085220;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=command;cwd=/root\NAME              SIZE LOG-SEC PHY-SEC MODEL               SERIAL         TRAN
+mtdblock0     16777216     512     512                                    
+mmcblk1    15938355200     512     512                     0x14a11938     mmc
+zram0       4157317120    4096    4096                                    
+zram1         52428800    4096    4096                                    
+zram2                0    4096    4096                                    
+nvme0n1   128035676160     512     512 SAMSUNG MZFLV128HCG S244NX1HB08520 nvme
+]3008;end=95c7deaf-3244-4518-9e8a-8bdf7b085220;exit=success\]3008;start=ae06dcd7-5ae1-4488-b2eb-a1218fee9d3c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=shell;cwd=/root\[?2004hroot@rock-5b-plus:~# LSPCI[K[K[K[K[Klspci -nnk
+[?2004l]3008;start=24122af3-1ba4-40f1-a813-7d0ce8e1ac62;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=command;cwd=/root\0000:00:00.0 PCI bridge [0604]: Rockchip Electronics Co., Ltd RK3588 [1d87:3588] (rev 01)
+	Kernel driver in use: pcieport
+0000:01:00.0 Non-Volatile memory controller [0108]: Samsung Electronics Co Ltd NVMe SSD Controller SM951/PM951 [144d:a802] (rev 01)
+	Subsystem: Samsung Electronics Co Ltd PM963 2.5" NVMe PCIe SSD [144d:a801]
+	Kernel driver in use: nvme
+0002:20:00.0 PCI bridge [0604]: Rockchip Electronics Co., Ltd RK3588 [1d87:3588] (rev 01)
+	Kernel driver in use: pcieport
+0002:21:00.0 Network controller [0280]: Realtek Semiconductor Co., Ltd. RTL8852BE PCIe 802.11ax Wireless Network Controller [10ec:b852]
+	Subsystem: AzureWave Device [1a3b:5480]
+	Kernel driver in use: rtw89_8852be
+	Kernel modules: rtw89_8852be
+0004:40:00.0 PCI bridge [0604]: Rockchip Electronics Co., Ltd RK3588 [1d87:3588] (rev 01)
+	Kernel driver in use: pcieport
+0004:41:00.0 Ethernet controller [0200]: Realtek Semiconductor Co., Ltd. RTL8125 2.5GbE Controller [10ec:8125] (rev 05)
+	Subsystem: Realtek Semiconductor Co., Ltd. Device [10ec:0123]
+	Kernel driver in use: r8169
+	Kernel modules: r8169
+]3008;end=24122af3-1ba4-40f1-a813-7d0ce8e1ac62;exit=success\]3008;start=ae06dcd7-5ae1-4488-b2eb-a1218fee9d3c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=shell;cwd=/root\[?2004hroot@rock-5b-plus:~# [H[Jroot@rock-5b-plus:~# (
+  set -o pipefail
+[7m  m6_dir="$HOME/nvme-irq-lab/results/m6"[27m
+
+[7m  {[27m
+[7m    printf '\n=== Device identity ===\n'[27m
+[7m    findmnt /[27m
+[7m    lsblk -b -d -o NAME,SIZE,LOG-SEC,PHY-SEC,MODEL,SERIAL,TRAN /dev/nvme0n1[27m
+[7m    lspci -s 0000:01:00.0 -nnk[27m
+
+[7m    printf '\n=== PCIe current link ===\n'[27m
+[7m    grep -H . \[27m
+[7m      /sys/bus/pci/devices/0000:01:00.0/current_link_speed \[27m
+[7m      /sys/bus/pci/devices/0000:01:00.0/current_link_width[27m
+
+[7m    for m6_round in 1 2; do[27m
+[7m      printf '\n=== M.2 read %s: first 64 MiB ===\n' "$m6_round"[27m
+
+[7m      gnudd if=/dev/nvme0n1 bs=1M count=64 \[27m
+[7m        iflag=direct,fullblock status=noxfer | sha256sum[27m
+
+[7m      m6_rc=$?[27m
+[7m      printf 'read_pipeline_rc=%s\n' "$m6_rc"[27m
+[7m    done[27m
+[7m  } 2>&1 | tee "$m6_dir/pcie-01-validation.txt"[27m
+[7m)[27m[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A[A  m6_dir="$HOME/nvme-irq-lab/results/m6"
+
+  {
+    printf '\n=== Device identity ===\n'
+    findmnt /
+    lsblk -b -d -o NAME,SIZE,LOG-SEC,PHY-SEC,MODEL,SERIAL,TRAN /dev/nvme0n1
+    lspci -s 0000:01:00.0 -nnk
+
+    printf '\n=== PCIe current link ===\n'
+    grep -H . \
+      /sys/bus/pci/devices/0000:01:00.0/current_link_speed \
+      /sys/bus/pci/devices/0000:01:00.0/current_link_width
+
+    for m6_round in 1 2; do
+      printf '\n=== M.2 read %s: first 64 MiB ===\n' "$m6_round"
+
+      gnudd if=/dev/nvme0n1 bs=1M count=64 \
+        iflag=direct,fullblock status=noxfer | sha256sum
+
+      m6_rc=$?
+      printf 'read_pipeline_rc=%s\n' "$m6_rc"
+    done
+  } 2>&1 | tee "$m6_dir/pcie-01-validation.txt"
+)
+[?2004l]3008;start=b9f7362a-7981-4d79-bf31-ac45fd109f9b;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=command;cwd=/root\
+=== Device identity ===
+TARGET SOURCE         FSTYPE OPTIONS
+/      /dev/mmcblk1p1 ext4   rw,relatime,errors=remount-ro,commit=120
+NAME            SIZE LOG-SEC PHY-SEC MODEL                      SERIAL         TRAN
+nvme0n1 128035676160     512     512 SAMSUNG MZFLV128HCGR-000MV S244NX1HB08520 nvme
+0000:01:00.0 Non-Volatile memory controller [0108]: Samsung Electronics Co Ltd NVMe SSD Controller SM951/PM951 [144d:a802] (rev 01)
+	Subsystem: Samsung Electronics Co Ltd PM963 2.5" NVMe PCIe SSD [144d:a801]
+	Kernel driver in use: nvme
+
+=== PCIe current link ===
+/sys/bus/pci/devices/0000:01:00.0/current_link_speed:8.0 GT/s PCIe
+/sys/bus/pci/devices/0000:01:00.0/current_link_width:2
+
+=== M.2 read 1: first 64 MiB ===
+64+0 records in
+64+0 records out
+e19e3c5372d9009d01afeffa5d2e49e199c0672b06805ef7fe36bd32e4036157  -
+read_pipeline_rc=0
+
+=== M.2 read 2: first 64 MiB ===
+64+0 records in
+64+0 records out
+e19e3c5372d9009d01afeffa5d2e49e199c0672b06805ef7fe36bd32e4036157  -
+read_pipeline_rc=0
+]3008;end=b9f7362a-7981-4d79-bf31-ac45fd109f9b;exit=success\]3008;start=ae06dcd7-5ae1-4488-b2eb-a1218fee9d3c;machineid=98fc9a8144a7487aa8b7ab1cc8549757;user=root;hostname=rock-5b-plus;bootid=55fb6d04-20cf-47d4-a124-42a3dfb6103f;pid=00000000000000001649;type=shell;cwd=/root\[?2004hroot@rock-5b-plus:~# 

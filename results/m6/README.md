@@ -57,3 +57,38 @@ e19e3c5372d9009d01afeffa5d2e49e199c0672b06805ef7fe36bd32e4036157
 后续 M.2 直连使用同一块 SSD、相同字节范围进行比较。
 
 截至本次 USB 验收的完整串口日志：usb-session-20261128.log。
+
+## M.2 直连与 USB 对照（2026-11-28）
+
+同一块 SSD：SAMSUNG MZFLV128HCGR-000MV。
+序列号：S244NX1HB08520。
+
+| 检查项 | USB 硬盘盒 | 板载 M.2 |
+|---|---|---|
+| 设备节点 | /dev/sda | /dev/nvme0n1 |
+| TRAN | usb | nvme |
+| 存储驱动 | uas | nvme |
+| 容量（字节） | 128035676160 | 128035676160 |
+| LOG-SEC（字节） | 512 | 512 |
+| PHY-SEC（字节） | 512 | 512 |
+
+M.2 控制器 PCI 地址：0000:01:00.0。
+实际链路：current_link_speed=8.0 GT/s PCIe，
+current_link_width=2，即 PCIe 3.0 ×2。
+系统根目录仍为 /dev/mmcblk1p1，ext4。
+
+### 跨路径只读校验
+
+两条路径均使用 GNU gnudd，iflag=direct,fullblock，
+bs=1M，count=64，从整盘字节偏移 0 开始读取。
+
+每条路径各两轮，四轮均读满 64 MiB，
+均显示 64+0 records in/out，read_pipeline_rc=0。
+四轮 SHA-256 完全一致：
+
+e19e3c5372d9009d01afeffa5d2e49e199c0672b06805ef7fe36bd32e4036157
+
+结论：本次所测前 64 MiB 的重复读取及 USB/M.2
+跨路径数据一致性校验通过。
+
+M.2 原始串口会话日志：pcie-session-20261128.log。
